@@ -18,7 +18,6 @@ services:
       - HOST=0.0.0.0
       - STUDIO_LAYOUT_PATH=/app/data/studio-layout.json
       - LIST_DB_PATH=/app/data/list.db
-      - LIST_LABEL=Shopping
     volumes:
       - ./data:/app/data
     healthcheck:

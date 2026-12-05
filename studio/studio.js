@@ -28,8 +28,21 @@ const LABELS = {
   shopping: "Shopping",
 };
 
-/** @typedef {{ id: string, x: number, y: number, w: number, h: number, enabled?: boolean }} LayoutBlock */
+const DEFAULT_SHOPPING_LABEL = "ToDo list";
+const MAX_SHOPPING_LABEL_LENGTH = 40;
+
+/** @typedef {{ id: string, x: number, y: number, w: number, h: number, enabled?: boolean, label?: string }} LayoutBlock */
 /** @typedef {{ version: number, updated_at: string, grid: { cols: number, rows: number }, blocks: LayoutBlock[] }} StudioLayout */
+
+function normalizeShoppingLabel(raw) {
+  if (typeof raw !== "string") return DEFAULT_SHOPPING_LABEL;
+  const trimmed = raw.trim();
+  if (!trimmed) return DEFAULT_SHOPPING_LABEL;
+  return (
+    trimmed.slice(0, MAX_SHOPPING_LABEL_LENGTH).trimEnd() ||
+    DEFAULT_SHOPPING_LABEL
+  );
+}
 
 function defaultEnabledFor(id) {
   return id !== "shopping" && id !== "watering";
@@ -56,7 +69,15 @@ function defaultBlockRects() {
     { id: "battery", x: 11, y: 0, w: 1, h: 1, enabled: true },
     { id: "trash", x: 10, y: 0, w: 1, h: 1, enabled: true },
     { id: "calendar", x: 0, y: 4, w: 12, h: 4, enabled: true },
-    { id: "shopping", x: 8, y: 0, w: 2, h: 3, enabled: false },
+    {
+      id: "shopping",
+      x: 8,
+      y: 0,
+      w: 2,
+      h: 3,
+      enabled: false,
+      label: DEFAULT_SHOPPING_LABEL,
+    },
     { id: "watering", x: 11, y: 1, w: 1, h: 1, enabled: false },
   ];
 }
@@ -259,10 +280,23 @@ function normalizeLayout(raw) {
           typeof b.enabled === "boolean"
             ? b.enabled
             : defaultEnabledFor(b.id);
-        byId.set(b.id, { id: b.id, ...rect, enabled });
+        const next = { id: b.id, ...rect, enabled };
+        if (b.id === "shopping") {
+          next.label = normalizeShoppingLabel(b.label);
+        }
+        byId.set(b.id, next);
       }
     }
-    blocks = BLOCK_IDS.map((id) => byId.get(id));
+    blocks = BLOCK_IDS.map((id) => {
+      const block = byId.get(id);
+      if (id === "shopping" && block) {
+        return {
+          ...block,
+          label: normalizeShoppingLabel(block.label),
+        };
+      }
+      return block;
+    });
     // If overlaps among enabled blocks after clamp, fall back to defaults
     let overlap = false;
     const active = blocks.filter(isBlockEnabled);
@@ -573,9 +607,11 @@ function calendarCardHtml(poll) {
     </div>`;
 }
 
-function shoppingCardHtml(poll) {
+function shoppingCardHtml(block, poll) {
   const shopping = poll?.shopping;
-  const label = shopping?.label || LABELS.shopping;
+  const label = normalizeShoppingLabel(
+    block?.label ?? shopping?.label ?? DEFAULT_SHOPPING_LABEL,
+  );
   const items = Array.isArray(shopping?.items) ? shopping.items : [];
   let body;
   if (items.length > 0) {
@@ -623,7 +659,7 @@ function blockCardHtml(block, poll) {
     case "calendar":
       return calendarCardHtml(poll);
     case "shopping":
-      return shoppingCardHtml(poll);
+      return shoppingCardHtml(block, poll);
     default:
       return "";
   }
@@ -655,7 +691,37 @@ function renderWidgetToggles() {
     label.appendChild(input);
     label.appendChild(span);
     host.appendChild(label);
+
+    if (id === "shopping") {
+      const field = document.createElement("label");
+      field.className = "studio-toggle studio-shopping-label-field";
+      const name = document.createElement("span");
+      name.textContent = "Label";
+      const text = document.createElement("input");
+      text.type = "text";
+      text.maxLength = MAX_SHOPPING_LABEL_LENGTH;
+      text.value = normalizeShoppingLabel(block.label);
+      text.placeholder = DEFAULT_SHOPPING_LABEL;
+      text.setAttribute("aria-label", "List block label");
+      text.addEventListener("change", () => {
+        setShoppingLabel(text.value);
+      });
+      field.appendChild(name);
+      field.appendChild(text);
+      host.appendChild(field);
+    }
   }
+}
+
+function setShoppingLabel(raw) {
+  const label = normalizeShoppingLabel(raw);
+  const blocks = state.layout.blocks.map((b) =>
+    b.id === "shopping" ? { ...b, label } : { ...b },
+  );
+  state.layout = saveLocal({ ...state.layout, blocks });
+  scheduleAutoSync();
+  setStatus(`List label: ${label}`, "ok");
+  render();
 }
 
 function setBlockEnabled(id, enabled) {

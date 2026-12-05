@@ -48,25 +48,25 @@ Public poll is tokenized at `https://crearec.app/trmnl/<uuid>` (TRMNL Polling). 
     { "id": "battery", "x": 0, "y": 3, "w": 1, "h": 1, "enabled": true },
     { "id": "trash", "x": 1, "y": 3, "w": 1, "h": 1, "enabled": true },
     { "id": "calendar", "x": 0, "y": 4, "w": 12, "h": 4, "enabled": true },
-    { "id": "shopping", "x": 8, "y": 0, "w": 2, "h": 3, "enabled": false }
+    { "id": "shopping", "x": 8, "y": 0, "w": 2, "h": 3, "enabled": false, "label": "ToDo list" }
   ]
 }
 ```
 
 - Cell units are integers; `x`/`y` are 0-based; `w`/`h` are spans (min `w≥2`, `h≥2` except **battery** and **trash** are fixed `1×1`).
-- Each block has **`enabled`** (`true`/`false`). Disabled widgets are hidden in Studio preview and omitted from Export Liquid / fridge Full. **Shopping defaults to `enabled: false`** so existing layouts do not suddenly show it.
+- Each block has **`enabled`** (`true`/`false`). Disabled widgets are hidden in Studio preview and omitted from Export Liquid / fridge Full. **Shopping defaults to `enabled: false`** so existing layouts do not suddenly show it. The shopping block may also store an optional **`label`** (on-screen title; default **`ToDo list`**; trim, max 40 chars).
 - Weather blocks show **°C** (large temp, then L/H range, then condition), rearrange by span (`creafridge-weather--wide` / `--tall` / `--compact`), and scale icon/temp/meta via `--cf-*` vars from cell `w`/`h` so content fills larger blocks without overlapping when small.
 - **Battery** and **trash** are fixed `1×1` icon cells; SVGs stretch to nearly fill the cell (tiny padding), centered.
 - **Battery** always shows the 4-segment icon (`trmnl.device.percent_charged`). **Trash** shows the red icon only when `waste.active`; otherwise an empty outlined cell.
 - Calendar has **no header**; **Today** uses `text--red`; day labels are date-first (e.g. `9/12 · Today`, `9/15 · Mon`); tight **2-column** grid (`max-content` + `1fr`), both columns left-aligned; events column fills remaining width.
-- **Shopping** (layout block id stays `shopping`) is a generic local list persisted in SQLite (`LIST_DB_PATH`). Studio preview and e-ink Full both show a plain bullet list. Edit via MCP tools on `/mcp` (`list_read`, `list_add`, `list_delete`, `list_update`). Poll reads SQLite live (no cache) so the next TRMNL refresh picks up MCP changes.
+- **Shopping** (layout block id stays `shopping`) is a generic local list persisted in SQLite (`LIST_DB_PATH`). The on-screen title is `blocks[].label` in Studio layout (default **`ToDo list`**, editable in Studio). Studio preview and e-ink Full both show a plain bullet list. Edit items via MCP tools on `/mcp` (`list_read`, `list_add`, `list_delete`, `list_update`). Poll reads SQLite live (no cache) so the next TRMNL refresh picks up MCP changes; `shopping.label` comes from the saved layout.
 - Legacy `status` block (and v1 `{ id, width: "half"|"full" }`) is accepted on read and migrated to `battery` + `trash` at 1×1. Missing block ids (e.g. new `shopping`) are filled from defaults.
 - **localStorage** (`trmnl-studio-layout-v2`) — instant client-side persistence while editing (v1 key is migrated on load).
 - **Server sync** — browser localStorage alone is not readable by agents; sync so Senior Pomidor (or any agent) can `GET` the layout or `/studio/liquid`.
 - **Export flow (device):** Studio → arrange / enable widgets → Sync → **Export Liquid** → paste into TRMNL Markup → **Full** → Force Refresh. Markup Editor / Studio preview may differ from the device; exported Liquid (CSS `grid-template` + `grid-column`/`grid-row`, no `studio-*` classes) is the device source of truth. Repo `markup/full.liquid` remains the default checked-in Full layout.
 - **Preview-only device vars** — `GET /studio/poll` merges `trmnl.device.percent_charged: 100` and `trmnl.plugin_settings.instance_name: "My Plugin"` so Studio can show the battery icon and title_bar instance like the Markup Editor. Authorized `/poll` never includes these (TRMNL injects them on device).
 
-Buttons: Save locally · Sync to server · Load from server · Export Liquid · Reset default · Refresh poll. Widget checkboxes toggle visibility. Drag/resize auto-saves locally; optional debounced auto-sync to the server.
+Buttons: Save locally · Sync to server · Load from server · Export Liquid · Reset default · Refresh poll. Widget checkboxes toggle visibility; the shopping **Label** field edits the list title. Drag/resize auto-saves locally; optional debounced auto-sync to the server.
 
 Local (without Tailscale bind): `http://127.0.0.1:8799/studio/`.
 
@@ -117,7 +117,6 @@ Copy `.env.example` → `.env` (gitignored). On the Debian host, create `/home/c
 | `WEATHER_LON` | `-97.6200` | Open-Meteo longitude |
 | `WEATHER_TZ` | `America/Chicago` | Timezone for weather + calendar window + waste |
 | `LIST_DB_PATH` | `/data/list.db` | SQLite file for the local list (compose: `/app/data/list.db` on the `./data` volume) |
-| `LIST_LABEL` | `Shopping` | Label for the TRMNL shopping block (keeps the screen looking the same) |
 | `MCP_TOKEN` | _(empty)_ | If set, `/mcp` requires `Authorization: Bearer <token>`. Never commit a real value. |
 | `PORT` | `8799` | Listen port |
 | `HOST` | `0.0.0.0` | Listen host |
@@ -145,7 +144,7 @@ Root fields (see [`examples/sample-payload.json`](examples/sample-payload.json))
 - `waste` — `{ active, kind: "trash"|"trash_recycle"|null, label, is_sunday }` (`active` only on Sundays)
 - `events[]` — flat list for the next 7 days
 - `days[]` — group-friendly `{ key, label, is_today, is_tomorrow, events[] }`
-- `shopping` — `{ label, items: [{ id, content, order }], configured: true, error }` from SQLite (always configured; empty `items` when the list is empty)
+- `shopping` — `{ label, items: [{ id, content, order }], configured: true, error }` — `items` from SQLite (always configured; empty when the list is empty); `label` from Studio layout `shopping.label` (default `ToDo list`)
 
 **Battery is not a server field.** In Liquid, show a small badge only when TRMNL injects `trmnl.device.percent_charged` (see Markup Editor → Your Variables). Studio’s `/studio/poll` adds a **preview-only** `trmnl` object for parity; do not copy that into production poll responses.
 
@@ -222,7 +221,7 @@ Manual:
    **Debian must update this snippet and reload nginx** (`sudo nginx -t && sudo systemctl reload nginx`) so `/trmnl/<uuid>` is routed, bare `/trmnl` returns 401, and public `/trmnl/studio` stays **removed** (Studio is Tailscale-only). Keep the UUID `location ~` regex **double-quoted** (`"^/trmnl/([0-9a-fA-F-]{36})$"`); unquoted `{36}` fails `nginx -t` under PCRE.
 2. Place `deploy/docker-compose.yml` at `/home/crearec/trmnl-plugin/docker-compose.yml`.
 3. Ensure `/home/crearec/trmnl-plugin/.env` exists with `TRMNL_POLL_TOKEN=<uuid>` (`env_file: .env` in compose). Never commit the real token.
-4. Ensure `./data` exists next to compose (Studio layout + SQLite list DB volume) — `mkdir -p data`. Remove obsolete `TODOIST_*` from host `.env`; add `LIST_DB_PATH=/app/data/list.db` (and optional `LIST_LABEL` / `MCP_TOKEN`) if missing.
+4. Ensure `./data` exists next to compose (Studio layout + SQLite list DB volume) — `mkdir -p data`. Remove obsolete `TODOIST_*` / `LIST_LABEL` from host `.env`; add `LIST_DB_PATH=/app/data/list.db` (and optional `MCP_TOKEN`) if missing. List title is edited in Studio (`shopping.label`), not env.
 5. `docker compose pull && docker compose up -d` (binds `127.0.0.1:8799` and Tailscale `100.118.169.52:8799`).
 6. `curl -sS https://crearec.app/trmnl/health`
 7. `curl -sS https://crearec.app/trmnl/$TRMNL_POLL_TOKEN | jq .`

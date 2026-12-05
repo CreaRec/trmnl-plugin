@@ -7,6 +7,11 @@ import {
   buildShoppingPayload,
   type ShoppingPayload,
 } from "./list-store.js";
+import {
+  readStudioLayout,
+  resolveStudioLayoutPath,
+  shoppingLabelFromLayout,
+} from "./studio-layout.js";
 
 export type PollPayload = {
   title: string;
@@ -21,11 +26,15 @@ export type PollPayload = {
 };
 
 export const SERVICE_NAME = "trmnl-plugin";
-export const SERVICE_VERSION = "0.3.0";
+export const SERVICE_VERSION = "0.3.1";
 
 export type BuildPollOptions = {
   config?: AppConfig;
   now?: Date;
+  /** Override Studio layout path (tests). Default: STUDIO_LAYOUT_PATH / data/studio-layout.json. */
+  layoutPath?: string;
+  /** Override shopping label (tests). Default: shopping block label from layout. */
+  shoppingLabel?: string;
   /** Test hooks */
   icsText?: string;
   weatherFetch?: typeof fetch;
@@ -58,10 +67,18 @@ export async function buildPollPayload(
     }),
   ]);
 
+  const shoppingLabel =
+    options.shoppingLabel ??
+    shoppingLabelFromLayout(
+      await readStudioLayout(
+        options.layoutPath ?? resolveStudioLayoutPath(),
+      ),
+    );
+
   // List is read from SQLite on every poll (no cache) so MCP edits show next refresh.
   const shopping = buildShoppingPayload({
     dbPath: config.listDbPath,
-    label: config.listLabel,
+    label: shoppingLabel,
   });
 
   return {

@@ -16,7 +16,6 @@ services:
       - HOST=0.0.0.0
       - STUDIO_LAYOUT_PATH=/app/data/studio-layout.json
       - LIST_DB_PATH=/app/data/list.db
-      - LIST_LABEL=Shopping
     volumes:
       # Studio layout + SQLite list DB survive redeploys
       - ./data:/app/data

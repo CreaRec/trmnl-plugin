@@ -4,6 +4,12 @@ import path from "node:path";
 /** Layout schema version: cell rects `{ id, x, y, w, h, enabled? }` on a fine grid. */
 export const STUDIO_LAYOUT_VERSION = 2;
 
+/** Default on-screen title for the shopping list block (layout id stays `shopping`). */
+export const DEFAULT_SHOPPING_LABEL = "ToDo list";
+
+/** Max length for shopping block `label` after trim. */
+export const MAX_SHOPPING_LABEL_LENGTH = 40;
+
 /** Screen size the Studio preview and device Full view target (TRMNL OG). */
 export const SCREEN_WIDTH_PX = 800;
 export const SCREEN_HEIGHT_PX = 480;
@@ -71,6 +77,11 @@ export type LayoutBlock = {
   h: number;
   /** When false, block is omitted from Full Liquid / fridge render. Default true except shopping/watering. */
   enabled: boolean;
+  /**
+   * On-screen title for the shopping list block only.
+   * Missing/empty values normalize to {@link DEFAULT_SHOPPING_LABEL}.
+   */
+  label?: string;
 };
 
 export type StudioLayout = {
@@ -90,10 +101,35 @@ export function defaultBlockRects(): LayoutBlock[] {
     { id: "battery", x: 11, y: 0, w: 1, h: 1, enabled: true },
     { id: "trash", x: 10, y: 0, w: 1, h: 1, enabled: true },
     { id: "calendar", x: 0, y: 4, w: 12, h: 4, enabled: true },
-    { id: "shopping", x: 8, y: 0, w: 2, h: 3, enabled: false },
+    {
+      id: "shopping",
+      x: 8,
+      y: 0,
+      w: 2,
+      h: 3,
+      enabled: false,
+      label: DEFAULT_SHOPPING_LABEL,
+    },
     // Below battery — free cell; disabled until user enables in Studio
     { id: "watering", x: 11, y: 1, w: 1, h: 1, enabled: false },
   ];
+}
+
+/**
+ * Trim, cap length, and fall back to {@link DEFAULT_SHOPPING_LABEL} when empty.
+ * Used on layout read/write so older layouts without `label` migrate in place.
+ */
+export function normalizeShoppingLabel(raw: unknown): string {
+  if (typeof raw !== "string") return DEFAULT_SHOPPING_LABEL;
+  const trimmed = raw.trim();
+  if (!trimmed) return DEFAULT_SHOPPING_LABEL;
+  return trimmed.slice(0, MAX_SHOPPING_LABEL_LENGTH).trimEnd() || DEFAULT_SHOPPING_LABEL;
+}
+
+/** Resolve the poll / preview title from a validated layout. */
+export function shoppingLabelFromLayout(layout: StudioLayout): string {
+  const block = layout.blocks.find((b) => b.id === "shopping");
+  return normalizeShoppingLabel(block?.label);
 }
 
 export function defaultStudioLayout(now: Date = new Date()): StudioLayout {
@@ -239,6 +275,14 @@ function parseEnabled(
   return defaultEnabledFor(id);
 }
 
+function withShoppingLabel(
+  base: LayoutBlock,
+  rawLabel: unknown,
+): LayoutBlock {
+  if (base.id !== "shopping") return base;
+  return { ...base, label: normalizeShoppingLabel(rawLabel) };
+}
+
 function parseCellBlock(
   block: Record<string, unknown>,
   id: BlockId,
@@ -248,7 +292,7 @@ function parseCellBlock(
     isInt(block.x) || isInt(block.y) || isInt(block.w) || isInt(block.h);
   if (!hasCells) {
     const def = defaultBlockRects().find((b) => b.id === id)!;
-    return { ...def, enabled };
+    return withShoppingLabel({ ...def, enabled }, block.label ?? def.label);
   }
   if (!isInt(block.x) || !isInt(block.y) || !isInt(block.w) || !isInt(block.h)) {
     throw new Error(`block ${id} requires integer x,y,w,h`);
@@ -267,7 +311,7 @@ function parseCellBlock(
     mins.w,
     mins.h,
   );
-  return { id, ...clamped, enabled };
+  return withShoppingLabel({ id, ...clamped, enabled }, block.label);
 }
 
 /** Overlap only among enabled blocks — disabled widgets keep a saved rect but do not reserve screen space. */

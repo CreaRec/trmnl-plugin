@@ -6,14 +6,12 @@ export type AppConfig = {
   calendarCacheMs: number;
   weatherCacheMs: number;
   listDbPath: string;
-  listLabel: string;
 };
 
 const DEFAULT_LAT = 30.4394;
 const DEFAULT_LON = -97.62;
 const DEFAULT_TZ = "America/Chicago";
 const DEFAULT_LIST_DB_PATH = "/data/list.db";
-const DEFAULT_LIST_LABEL = "Shopping";
 
 /** Normalize webcal:// → https://; require https. Empty → null. */
 export function normalizeIcsUrl(raw: string | undefined | null): string | null {
@@ -53,6 +51,5 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     calendarCacheMs: 10 * 60 * 1000,
     weatherCacheMs: 20 * 60 * 1000,
     listDbPath: env.LIST_DB_PATH?.trim() || DEFAULT_LIST_DB_PATH,
-    listLabel: env.LIST_LABEL?.trim() || DEFAULT_LIST_LABEL,
   };
 }
