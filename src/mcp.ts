@@ -46,7 +46,7 @@ function publicItem(item: ListItem): {
 export function createListMcpServer(dbPath?: string): McpServer {
   const server = new McpServer({
     name: "trmnl-plugin-list",
-    version: "0.3.0",
+    version: "0.3.1",
   });
 
   server.registerTool(

@@ -124,7 +124,7 @@
     }
   ],
   "shopping": {
-    "label": "Shopping",
+    "label": "ToDo list",
     "items": [
       { "id": "1", "content": "Milk", "order": 1 },
       { "id": "2", "content": "Eggs", "order": 2 }

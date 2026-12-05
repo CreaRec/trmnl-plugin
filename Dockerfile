@@ -27,7 +27,6 @@ ENV HOST=0.0.0.0
 ENV PORT=8799
 ENV STUDIO_LAYOUT_PATH=/app/data/studio-layout.json
 ENV LIST_DB_PATH=/app/data/list.db
-ENV LIST_LABEL=Shopping
 RUN apk add --no-cache wget curl \
   && mkdir -p /app/data /data \
   && chown node:node /app/data /data

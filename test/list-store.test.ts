@@ -89,18 +89,22 @@ describe("list-store", () => {
     listAdd({ content: "Bread", dbPath });
     const payload = buildShoppingPayload({
       dbPath,
-      label: "Shopping",
+      label: "ToDo list",
     });
     expect(payload).toEqual({
-      label: "Shopping",
+      label: "ToDo list",
       items: [{ id: expect.stringMatching(/^\d+$/), content: "Bread", order: 1 }],
       configured: true,
       error: null,
     });
 
     listAdd({ content: "Butter", dbPath });
-    const again = buildShoppingPayload({ dbPath, label: "Shopping" });
+    const again = buildShoppingPayload({ dbPath, label: "ToDo list" });
     expect(again.items.map((i) => i.content)).toEqual(["Bread", "Butter"]);
     expect(again.configured).toBe(true);
+  });
+
+  it("defaults shopping label to ToDo list when omitted", () => {
+    expect(buildShoppingPayload({ dbPath }).label).toBe("ToDo list");
   });
 });

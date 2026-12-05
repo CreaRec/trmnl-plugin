@@ -94,9 +94,14 @@ describe("studio routes", () => {
       expect(Array.isArray(body.events)).toBe(true);
       expect(Array.isArray(body.days)).toBe(true);
       expect(body.shopping).toBeTypeOf("object");
-      const shopping = body.shopping as { configured: boolean; items: unknown[] };
+      const shopping = body.shopping as {
+        configured: boolean;
+        items: unknown[];
+        label: string;
+      };
       expect(shopping.configured).toBe(true);
       expect(Array.isArray(shopping.items)).toBe(true);
+      expect(shopping.label).toBe("ToDo list");
       // Preview-only TRMNL device vars (not on authorized /poll)
       expect(body.trmnl).toEqual({
         device: { percent_charged: 100 },
@@ -157,6 +162,9 @@ describe("studio routes", () => {
     expect(js).toContain("creafridge-shopping__item");
     expect(js).toContain("isBlockEnabled");
     expect(js).toContain("setBlockEnabled");
+    expect(js).toContain("setShoppingLabel");
+    expect(js).toContain("DEFAULT_SHOPPING_LABEL");
+    expect(js).toContain("ToDo list");
     expect(js).toContain("findFreePlacement");
     expect(js).toContain("resolveEnablePlacement");
     expect(js).not.toContain("creafridge-shopping__buy");
@@ -252,6 +260,7 @@ describe("studio routes", () => {
     });
     expect(saved.blocks.find((b) => b.id === "shopping")).toMatchObject({
       enabled: false,
+      label: "ToDo list",
     });
     expect(saved.blocks.find((b) => b.id === "watering")).toMatchObject({
       enabled: false,
@@ -272,6 +281,49 @@ describe("studio routes", () => {
     };
     expect(onDisk.version).toBe(2);
     expect(onDisk.blocks.map((b) => b.id)).toEqual(saved.blocks.map((b) => b.id));
+  });
+
+  it("PUT shopping label is persisted and used by /studio/poll", async () => {
+    await withTempLayoutPath();
+    process.env.TRMNL_POLL_TOKEN = "11111111-2222-4333-8444-555555555555";
+    const base = await listen();
+    const payload = {
+      version: 2,
+      blocks: [
+        { id: "weather_today", x: 0, y: 0, w: 4, h: 3 },
+        { id: "weather_tomorrow", x: 4, y: 0, w: 4, h: 3 },
+        { id: "battery", x: 11, y: 0, w: 1, h: 1 },
+        { id: "trash", x: 10, y: 0, w: 1, h: 1 },
+        { id: "calendar", x: 0, y: 4, w: 12, h: 4 },
+        {
+          id: "shopping",
+          x: 8,
+          y: 0,
+          w: 2,
+          h: 3,
+          enabled: true,
+          label: "  Groceries  ",
+        },
+        { id: "watering", x: 11, y: 1, w: 1, h: 1, enabled: false },
+      ],
+    };
+    const put = await fetch(`${base}/studio/layout`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    expect(put.status).toBe(200);
+    const saved = (await put.json()) as {
+      blocks: { id: string; label?: string }[];
+    };
+    expect(saved.blocks.find((b) => b.id === "shopping")).toMatchObject({
+      label: "Groceries",
+    });
+
+    const poll = await fetch(`${base}/studio/poll`);
+    expect(poll.status).toBe(200);
+    const body = (await poll.json()) as { shopping: { label: string } };
+    expect(body.shopping.label).toBe("Groceries");
   });
 
   it("PUT /studio/layout then GET roundtrips v2 cells", async () => {
@@ -307,6 +359,7 @@ describe("studio routes", () => {
     expect(saved.blocks.map((b) => b.id)).toContain("shopping");
     expect(saved.blocks.find((b) => b.id === "shopping")).toMatchObject({
       enabled: false,
+      label: "ToDo list",
     });
     expect(saved.blocks.map((b) => b.id)).toContain("watering");
     expect(saved.blocks.find((b) => b.id === "watering")).toMatchObject({

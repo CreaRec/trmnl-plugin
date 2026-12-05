@@ -206,7 +206,7 @@ function calendarSnippet(): string {
 /** Read-only plain shopping list for e-ink Full (complete via Todoist app). */
 function shoppingSnippet(): string {
   return `<div class="outline rounded--medium creafridge-shopping" style="height:100%;box-sizing:border-box;overflow:hidden;">
-  <span class="label creafridge-shopping__title">{{ shopping.label | default: "Shopping" }}</span>
+  <span class="label creafridge-shopping__title">{{ shopping.label | default: "ToDo list" }}</span>
   {% if shopping.items and shopping.items.size > 0 %}
     <div class="creafridge-shopping__list">
       {% for item in shopping.items %}

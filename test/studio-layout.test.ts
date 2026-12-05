@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   STUDIO_LAYOUT_VERSION,
+  DEFAULT_SHOPPING_LABEL,
   GRID_COLS,
   GRID_ROWS,
   clampBlockRect,
@@ -11,8 +12,10 @@ import {
   isBlockEnabled,
   migrateV1BlocksToV2,
   minSizeFor,
+  normalizeShoppingLabel,
   rectsOverlap,
   resolveEnablePlacement,
+  shoppingLabelFromLayout,
   validateStudioLayout,
   wouldOverlap,
 } from "../src/studio-layout.js";
@@ -30,9 +33,18 @@ describe("studio-layout v2", () => {
       { id: "battery", x: 11, y: 0, w: 1, h: 1, enabled: true },
       { id: "trash", x: 10, y: 0, w: 1, h: 1, enabled: true },
       { id: "calendar", x: 0, y: 4, w: 12, h: 4, enabled: true },
-      { id: "shopping", x: 8, y: 0, w: 2, h: 3, enabled: false },
+      {
+        id: "shopping",
+        x: 8,
+        y: 0,
+        w: 2,
+        h: 3,
+        enabled: false,
+        label: DEFAULT_SHOPPING_LABEL,
+      },
       { id: "watering", x: 11, y: 1, w: 1, h: 1, enabled: false },
     ]);
+    expect(shoppingLabelFromLayout(layout)).toBe("ToDo list");
     expect(isBlockEnabled(layout.blocks.find((b) => b.id === "shopping")!)).toBe(
       false,
     );
@@ -67,6 +79,7 @@ describe("studio-layout v2", () => {
     });
     expect(migrated.find((b) => b.id === "shopping")).toMatchObject({
       enabled: false,
+      label: DEFAULT_SHOPPING_LABEL,
     });
     expect(migrated.find((b) => b.id === "watering")).toMatchObject({
       enabled: false,
@@ -150,6 +163,7 @@ describe("studio-layout v2", () => {
       y: 0,
       w: 2,
       h: 3,
+      label: DEFAULT_SHOPPING_LABEL,
     });
     expect(layout.blocks.map((b) => b.id)).toContain("watering");
     expect(layout.blocks.find((b) => b.id === "watering")).toMatchObject({
@@ -159,6 +173,58 @@ describe("studio-layout v2", () => {
       w: 1,
       h: 1,
     });
+  });
+
+  it("normalizes shopping label (trim, max length, empty → ToDo list)", () => {
+    expect(normalizeShoppingLabel(undefined)).toBe("ToDo list");
+    expect(normalizeShoppingLabel("")).toBe("ToDo list");
+    expect(normalizeShoppingLabel("   ")).toBe("ToDo list");
+    expect(normalizeShoppingLabel("  Groceries  ")).toBe("Groceries");
+    expect(normalizeShoppingLabel("x".repeat(50))).toBe("x".repeat(40));
+  });
+
+  it("migrates existing shopping blocks missing label to ToDo list on read", () => {
+    const layout = validateStudioLayout({
+      version: 2,
+      blocks: [
+        { id: "weather_today", x: 0, y: 0, w: 4, h: 3 },
+        { id: "weather_tomorrow", x: 4, y: 0, w: 4, h: 3 },
+        { id: "battery", x: 11, y: 0, w: 1, h: 1 },
+        { id: "trash", x: 10, y: 0, w: 1, h: 1 },
+        { id: "calendar", x: 0, y: 4, w: 12, h: 4 },
+        { id: "shopping", x: 8, y: 0, w: 2, h: 3, enabled: true },
+      ],
+    });
+    expect(layout.blocks.find((b) => b.id === "shopping")).toMatchObject({
+      enabled: true,
+      label: "ToDo list",
+    });
+    expect(shoppingLabelFromLayout(layout)).toBe("ToDo list");
+  });
+
+  it("persists a custom shopping label through validateStudioLayout", () => {
+    const layout = validateStudioLayout({
+      version: 2,
+      blocks: [
+        { id: "weather_today", x: 0, y: 0, w: 4, h: 3 },
+        { id: "weather_tomorrow", x: 4, y: 0, w: 4, h: 3 },
+        { id: "battery", x: 11, y: 0, w: 1, h: 1 },
+        { id: "trash", x: 10, y: 0, w: 1, h: 1 },
+        { id: "calendar", x: 0, y: 4, w: 12, h: 4 },
+        {
+          id: "shopping",
+          x: 8,
+          y: 0,
+          w: 2,
+          h: 3,
+          enabled: true,
+          label: " Weekend errands ",
+        },
+      ],
+    });
+    expect(layout.blocks.find((b) => b.id === "shopping")?.label).toBe(
+      "Weekend errands",
+    );
   });
 
   it("locks battery/trash/watering to 1×1 when larger rects are submitted", () => {
@@ -391,6 +457,7 @@ describe("studio-layout v2", () => {
     const liquid = renderStudioLiquid(layout);
     expect(liquid).toMatch(/shopping\.items/);
     expect(liquid).toMatch(/shopping\.label/);
+    expect(liquid).toContain('default: "ToDo list"');
     expect(liquid).toContain("creafridge-shopping__item");
     expect(liquid).toContain("• {{ item.content }}");
     expect(liquid).not.toContain("creafridge-shopping__buy");

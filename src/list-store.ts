@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
+import { DEFAULT_SHOPPING_LABEL } from "./studio-layout.js";
 
 export type ListItem = {
   id: string;
@@ -25,7 +26,6 @@ export type ShoppingPayload = {
 };
 
 const DEFAULT_DB_PATH = "/data/list.db";
-const DEFAULT_LABEL = "Shopping";
 
 type ListDb = Database.Database;
 
@@ -37,13 +37,6 @@ export function resolveListDbPath(
 ): string {
   const raw = env.LIST_DB_PATH?.trim();
   return raw || DEFAULT_DB_PATH;
-}
-
-export function resolveListLabel(
-  env: NodeJS.ProcessEnv = process.env,
-): string {
-  const raw = env.LIST_LABEL?.trim();
-  return raw || DEFAULT_LABEL;
 }
 
 function mapRow(row: {
@@ -308,7 +301,10 @@ export function listUpdate(options: ListUpdateOptions): ListItem {
 export function buildShoppingPayload(
   options: { dbPath?: string; label?: string } = {},
 ): ShoppingPayload {
-  const label = options.label ?? resolveListLabel();
+  const label =
+    typeof options.label === "string" && options.label.trim()
+      ? options.label.trim()
+      : DEFAULT_SHOPPING_LABEL;
   try {
     const items = listRead(options.dbPath).map(({ id, content, order }) => ({
       id,

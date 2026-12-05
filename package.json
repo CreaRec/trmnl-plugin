@@ -1,6 +1,6 @@
 {
   "name": "@crearec/trmnl-plugin",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "description": "Live fridge dashboard JSON for TRMNL Private Plugin (weather, waste, calendar, MCP list)",
