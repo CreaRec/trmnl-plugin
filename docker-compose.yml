@@ -15,7 +15,10 @@ services:
       - PORT=8799
       - HOST=0.0.0.0
       - STUDIO_LAYOUT_PATH=/app/data/studio-layout.json
+      - LIST_DB_PATH=/app/data/list.db
+      - LIST_LABEL=Shopping
     volumes:
+      # Studio layout + SQLite list DB survive redeploys
       - ./data:/app/data
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8799/health"]
