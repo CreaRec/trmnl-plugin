@@ -2,7 +2,7 @@
 # Publish on loopback (nginx → /trmnl poll) and Tailscale IP (Studio UI).
 # Hardcoded host Tailscale IP 100.118.169.52 — Studio: http://100.118.169.52:8799/studio/
 # Create /home/crearec/trmnl-plugin/.env out-of-band (CALENDAR_ICS_URL, weather vars).
-# Persist Studio layout JSON via ./data volume (STUDIO_LAYOUT_PATH).
+# Persist Studio layout JSON + SQLite list DB via ./data volume.
 services:
   trmnl-plugin:
     image: ghcr.io/crearec/trmnl-plugin:main
@@ -17,6 +17,8 @@ services:
       - PORT=8799
       - HOST=0.0.0.0
       - STUDIO_LAYOUT_PATH=/app/data/studio-layout.json
+      - LIST_DB_PATH=/app/data/list.db
+      - LIST_LABEL=Shopping
     volumes:
       - ./data:/app/data
     healthcheck:

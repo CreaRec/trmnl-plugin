@@ -17,20 +17,20 @@ import {
   writeStudioLayout,
 } from "./studio-layout.js";
 import { renderStudioLiquid } from "./studio-liquid.js";
-import { completeShoppingItem } from "./todoist.js";
+import { handleMcpRequest } from "./mcp.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Cache-Control": "no-store",
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, PUT, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Accept",
+  "Access-Control-Allow-Methods": "GET, PUT, POST, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Accept, Authorization, Mcp-Session-Id",
 } as const;
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, PUT, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Accept",
+  "Access-Control-Allow-Methods": "GET, PUT, POST, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Accept, Authorization, Mcp-Session-Id",
 } as const;
 
 const MIME_BY_EXT: Record<string, string> = {
@@ -206,66 +206,6 @@ async function handleStudioLayout(
   sendJson(res, 405, { error: "method_not_allowed" });
 }
 
-async function handleShoppingComplete(
-  req: IncomingMessage,
-  res: ServerResponse,
-  method: string,
-): Promise<void> {
-  if (method !== "POST") {
-    sendJson(res, 405, { error: "method_not_allowed" });
-    return;
-  }
-
-  let rawText: string;
-  try {
-    rawText = await readRequestBody(req, 8_000);
-  } catch (err) {
-    if (err instanceof Error && err.message === "body_too_large") {
-      sendJson(res, 413, { error: "body_too_large" });
-      return;
-    }
-    throw err;
-  }
-
-  let parsed: unknown;
-  try {
-    parsed = rawText ? JSON.parse(rawText) : null;
-  } catch {
-    sendJson(res, 400, { error: "invalid_json" });
-    return;
-  }
-
-  const id =
-    parsed != null &&
-    typeof parsed === "object" &&
-    "id" in parsed &&
-    (typeof (parsed as { id: unknown }).id === "string" ||
-      typeof (parsed as { id: unknown }).id === "number")
-      ? String((parsed as { id: string | number }).id)
-      : "";
-
-  const config = loadConfig();
-  const result = await completeShoppingItem({
-    token: config.todoistApiToken,
-    taskId: id,
-  });
-
-  if (!result.ok) {
-    const status =
-      result.error === "todoist_not_configured"
-        ? 503
-        : result.error === "invalid_task_id"
-          ? 400
-          : result.status && result.status >= 400 && result.status < 600
-            ? result.status
-            : 502;
-    sendJson(res, status, { error: result.error });
-    return;
-  }
-
-  sendJson(res, 200, { ok: true });
-}
-
 export async function handleRequest(
   req: IncomingMessage,
   res: ServerResponse,
@@ -284,15 +224,16 @@ export async function handleRequest(
     return;
   }
 
-  // Studio layout API
-  if (path === "/studio/layout") {
-    await handleStudioLayout(req, res, method);
+  // MCP Streamable HTTP (list tools for assistants / Jarvis)
+  if (path === "/mcp") {
+    const config = loadConfig();
+    await handleMcpRequest(req, res, { dbPath: config.listDbPath });
     return;
   }
 
-  // Studio-only: mark a Todoist shopping task complete (bought)
-  if (path === "/studio/shopping/complete") {
-    await handleShoppingComplete(req, res, method);
+  // Studio layout API
+  if (path === "/studio/layout") {
+    await handleStudioLayout(req, res, method);
     return;
   }
 

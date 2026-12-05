@@ -2,7 +2,7 @@
 
 Private Plugin markup + live JSON poller for a fridge-mounted **TRMNL BWRY** (black / white / red / yellow) e-ink display.
 
-Dashboard: weather cards (today / tomorrow) in °C, icon-only device battery + Sunday waste, a **full 7-day calendar list** with `—` for empty days (published iCloud ICS), and an optional **Todoist shopping list** (disabled in Studio by default).
+Dashboard: weather cards (today / tomorrow) in °C, icon-only device battery + Sunday waste, a **full 7-day calendar list** with `—` for empty days (published iCloud ICS), and an optional **local list** block (Studio id `shopping`, disabled by default; edited via MCP).
 
 ## Polling URL (TRMNL)
 
@@ -33,7 +33,7 @@ Public poll is tokenized at `https://crearec.app/trmnl/<uuid>` (TRMNL Polling). 
 | `GET`/`PUT`/`POST` `/studio/layout` | Layout JSON (v2 cell rects + `enabled`) under `STUDIO_LAYOUT_PATH` |
 | `GET` `/studio/liquid` | Paste-ready Full Liquid (CSS grid placements; disabled widgets omitted) |
 | `GET` `/studio/poll` | Preview poll JSON (no token; Tailscale-gated) |
-| `POST` `/studio/shopping/complete` | Mark a Todoist shopping task complete (`{ "id": "<task_id>" }`) |
+| `POST`/`GET`/`DELETE` `/mcp` | MCP Streamable HTTP — list tools (`list_read`, `list_add`, `list_delete`, `list_update`); optional `Authorization: Bearer $MCP_TOKEN` |
 
 **Layout schema v2** (writes always upgrade to this):
 
@@ -59,7 +59,7 @@ Public poll is tokenized at `https://crearec.app/trmnl/<uuid>` (TRMNL Polling). 
 - **Battery** and **trash** are fixed `1×1` icon cells; SVGs stretch to nearly fill the cell (tiny padding), centered.
 - **Battery** always shows the 4-segment icon (`trmnl.device.percent_charged`). **Trash** shows the red icon only when `waste.active`; otherwise an empty outlined cell.
 - Calendar has **no header**; **Today** uses `text--red`; day labels are date-first (e.g. `9/12 · Today`, `9/15 · Mon`); tight **2-column** grid (`max-content` + `1fr`), both columns left-aligned; events column fills remaining width.
-- **Shopping** lists active Todoist tasks from project «Покупки» (`TODOIST_PROJECT_ID`, default `6hc3F4VwmP24XJCM`) via [Todoist API v1](https://developer.todoist.com/api/v1/) (`GET /api/v1/tasks`). Studio preview and e-ink Full both show a plain bullet list (no checkboxes). Complete items in Todoist; optional `POST /studio/shopping/complete` remains for agents/automation.
+- **Shopping** (layout block id stays `shopping`) is a generic local list persisted in SQLite (`LIST_DB_PATH`). Studio preview and e-ink Full both show a plain bullet list. Edit via MCP tools on `/mcp` (`list_read`, `list_add`, `list_delete`, `list_update`). Poll reads SQLite live (no cache) so the next TRMNL refresh picks up MCP changes.
 - Legacy `status` block (and v1 `{ id, width: "half"|"full" }`) is accepted on read and migrated to `battery` + `trash` at 1×1. Missing block ids (e.g. new `shopping`) are filled from defaults.
 - **localStorage** (`trmnl-studio-layout-v2`) — instant client-side persistence while editing (v1 key is migrated on load).
 - **Server sync** — browser localStorage alone is not readable by agents; sync so Senior Pomidor (or any agent) can `GET` the layout or `/studio/liquid`.
@@ -116,13 +116,25 @@ Copy `.env.example` → `.env` (gitignored). On the Debian host, create `/home/c
 | `WEATHER_LAT` | `30.4394` | Open-Meteo latitude (Pflugerville TX area) |
 | `WEATHER_LON` | `-97.6200` | Open-Meteo longitude |
 | `WEATHER_TZ` | `America/Chicago` | Timezone for weather + calendar window + waste |
-| `TODOIST_API_TOKEN` | _(empty)_ | Todoist API token (API v1) for the shopping list. Never commit a real value. |
-| `TODOIST_PROJECT_ID` | `6hc3F4VwmP24XJCM` | Todoist project id for «Покупки» |
+| `LIST_DB_PATH` | `/data/list.db` | SQLite file for the local list (compose: `/app/data/list.db` on the `./data` volume) |
+| `LIST_LABEL` | `Shopping` | Label for the TRMNL shopping block (keeps the screen looking the same) |
+| `MCP_TOKEN` | _(empty)_ | If set, `/mcp` requires `Authorization: Bearer <token>`. Never commit a real value. |
 | `PORT` | `8799` | Listen port |
 | `HOST` | `0.0.0.0` | Listen host |
 | `STUDIO_LAYOUT_PATH` | `./data/studio-layout.json` | Server-side Studio layout JSON (compose: `/app/data/studio-layout.json`) |
 
-ICS is cached in memory ~10 minutes; weather ~20 minutes; shopping ~2 minutes.
+ICS is cached in memory ~10 minutes; weather ~20 minutes. The list is read from SQLite on every poll (no cache).
+
+### MCP list tools (`/mcp`)
+
+Streamable HTTP (stateless), same Node process as `/poll`. Point an MCP client (e.g. Jarvis over Tailscale) at `http://100.118.169.52:8799/mcp`.
+
+| Tool | Purpose |
+| --- | --- |
+| `list_read` | Return all items ordered by `order` |
+| `list_add` | Add item(s) (`content` string or string[]; optional `position`) |
+| `list_delete` | Delete by `id` or `ids[]` |
+| `list_update` | Update `content` and/or `order` by `id` |
 
 ## JSON payload
 
@@ -133,7 +145,7 @@ Root fields (see [`examples/sample-payload.json`](examples/sample-payload.json))
 - `waste` — `{ active, kind: "trash"|"trash_recycle"|null, label, is_sunday }` (`active` only on Sundays)
 - `events[]` — flat list for the next 7 days
 - `days[]` — group-friendly `{ key, label, is_today, is_tomorrow, events[] }`
-- `shopping` — `{ project_id, label, items: [{ id, content, order }], configured, error }` from Todoist (empty items when token unset)
+- `shopping` — `{ label, items: [{ id, content, order }], configured: true, error }` from SQLite (always configured; empty `items` when the list is empty)
 
 **Battery is not a server field.** In Liquid, show a small badge only when TRMNL injects `trmnl.device.percent_charged` (see Markup Editor → Your Variables). Studio’s `/studio/poll` adds a **preview-only** `trmnl` object for parity; do not copy that into production poll responses.
 
@@ -148,7 +160,7 @@ Waste is **not** injected into the calendar.
 
 - A TRMNL device (BWRY recommended)
 - **Developer Edition** / Developer perks enabled
-- No secrets in git — keep the real ICS URL, `TRMNL_POLL_TOKEN`, and `TODOIST_API_TOKEN` in host `.env` only
+- No secrets in git — keep the real ICS URL, `TRMNL_POLL_TOKEN`, and optional `MCP_TOKEN` in host `.env` only
 
 ## Create a Private Plugin in TRMNL
 
@@ -178,7 +190,7 @@ More detail: [docs/trmnl-private-plugin.md](docs/trmnl-private-plugin.md)
 ## Run locally
 
 ```sh
-cp .env.example .env   # edit CALENDAR_ICS_URL + TRMNL_POLL_TOKEN (+ TODOIST_API_TOKEN for shopping)
+cp .env.example .env   # edit CALENDAR_ICS_URL + TRMNL_POLL_TOKEN (+ LIST_DB_PATH / MCP_TOKEN as needed)
 npm ci
 npm test
 npm run build
@@ -189,6 +201,7 @@ curl -sS "http://127.0.0.1:8799/poll/${TOKEN}" | jq .
 curl -sS http://127.0.0.1:8799/health
 curl -sS http://127.0.0.1:8799/studio/layout | jq .
 curl -sS http://127.0.0.1:8799/studio/liquid | head
+# MCP (initialize): curl -sS -X POST http://127.0.0.1:8799/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"curl","version":"0"}}}'
 # open http://127.0.0.1:8799/studio/
 ```
 
@@ -209,7 +222,7 @@ Manual:
    **Debian must update this snippet and reload nginx** (`sudo nginx -t && sudo systemctl reload nginx`) so `/trmnl/<uuid>` is routed, bare `/trmnl` returns 401, and public `/trmnl/studio` stays **removed** (Studio is Tailscale-only). Keep the UUID `location ~` regex **double-quoted** (`"^/trmnl/([0-9a-fA-F-]{36})$"`); unquoted `{36}` fails `nginx -t` under PCRE.
 2. Place `deploy/docker-compose.yml` at `/home/crearec/trmnl-plugin/docker-compose.yml`.
 3. Ensure `/home/crearec/trmnl-plugin/.env` exists with `TRMNL_POLL_TOKEN=<uuid>` (`env_file: .env` in compose). Never commit the real token.
-4. Ensure `./data` exists next to compose (Studio layout volume) — `mkdir -p data`.
+4. Ensure `./data` exists next to compose (Studio layout + SQLite list DB volume) — `mkdir -p data`. Remove obsolete `TODOIST_*` from host `.env`; add `LIST_DB_PATH=/app/data/list.db` (and optional `LIST_LABEL` / `MCP_TOKEN`) if missing.
 5. `docker compose pull && docker compose up -d` (binds `127.0.0.1:8799` and Tailscale `100.118.169.52:8799`).
 6. `curl -sS https://crearec.app/trmnl/health`
 7. `curl -sS https://crearec.app/trmnl/$TRMNL_POLL_TOKEN | jq .`

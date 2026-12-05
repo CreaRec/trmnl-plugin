@@ -95,7 +95,7 @@ describe("studio routes", () => {
       expect(Array.isArray(body.days)).toBe(true);
       expect(body.shopping).toBeTypeOf("object");
       const shopping = body.shopping as { configured: boolean; items: unknown[] };
-      expect(shopping.configured).toBe(false);
+      expect(shopping.configured).toBe(true);
       expect(Array.isArray(shopping.items)).toBe(true);
       // Preview-only TRMNL device vars (not on authorized /poll)
       expect(body.trmnl).toEqual({
@@ -405,27 +405,6 @@ describe("studio routes", () => {
       }),
     });
     expect(res.status).toBe(400);
-  });
-
-  it("POST /studio/shopping/complete requires token and valid id", async () => {
-    const base = await listen();
-    const missing = await fetch(`${base}/studio/shopping/complete`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: "abc" }),
-    });
-    expect(missing.status).toBe(503);
-    expect(await missing.json()).toMatchObject({
-      error: "todoist_not_configured",
-    });
-
-    const badId = await fetch(`${base}/studio/shopping/complete`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: "bad id!" }),
-    });
-    // Still 503 when token missing (checked first) — with token would be 400
-    expect([400, 503]).toContain(badId.status);
   });
 
   it("OPTIONS allows PUT/POST for studio layout", async () => {

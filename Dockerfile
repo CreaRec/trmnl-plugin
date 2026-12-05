@@ -2,13 +2,16 @@
 
 FROM node:22-alpine AS deps
 WORKDIR /app
+RUN apk add --no-cache python3 make g++
 COPY package.json package-lock.json ./
 RUN npm ci
 
 FROM node:22-alpine AS prod-deps
 WORKDIR /app
+RUN apk add --no-cache python3 make g++
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev \
+  && apk del python3 make g++
 
 FROM node:22-alpine AS builder
 WORKDIR /app
@@ -23,9 +26,11 @@ ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV PORT=8799
 ENV STUDIO_LAYOUT_PATH=/app/data/studio-layout.json
+ENV LIST_DB_PATH=/app/data/list.db
+ENV LIST_LABEL=Shopping
 RUN apk add --no-cache wget curl \
-  && mkdir -p /app/data \
-  && chown node:node /app/data
+  && mkdir -p /app/data /data \
+  && chown node:node /app/data /data
 COPY package.json ./
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist

@@ -86,10 +86,10 @@ Confirm the exact path under Markup Editor → **Your Variables** / `trmnl` (nam
 
 ## Wiring
 
-1. Node service serves JSON matching the sample; caches ICS (~10 min) and Open-Meteo (~20 min).
-2. Host `.env` supplies `CALENDAR_ICS_URL`, optional `TODOIST_API_TOKEN` / `TODOIST_PROJECT_ID` for shopping, and optional weather overrides (see `.env.example`).
-3. Deploy compose uses `env_file: .env` under `/home/crearec/trmnl-plugin/`.
-4. Nginx snippet: [`deploy/nginx-trmnl.conf`](../deploy/nginx-trmnl.conf).
+1. Node service serves JSON matching the sample; caches ICS (~10 min) and Open-Meteo (~20 min). The list block is read from SQLite on every poll (no cache).
+2. Host `.env` supplies `CALENDAR_ICS_URL`, optional weather overrides, `LIST_DB_PATH` / `LIST_LABEL`, and optional `MCP_TOKEN` (see `.env.example`).
+3. Deploy compose uses `env_file: .env` under `/home/crearec/trmnl-plugin/`; `./data` holds Studio layout + `list.db`.
+4. Nginx snippet: [`deploy/nginx-trmnl.conf`](../deploy/nginx-trmnl.conf). MCP (`/mcp`) stays Tailscale/localhost only (not on crearec.app).
 
 Whitelist TRMNL IPs if locking down: https://trmnl.com/api/ips
 
