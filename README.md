@@ -2,7 +2,7 @@
 
 Private Plugin markup + live JSON poller for a fridge-mounted **TRMNL BWRY** (black / white / red / yellow) e-ink display.
 
-Dashboard: weather cards (today / tomorrow) in °C, icon-only device battery + Sunday waste, a **full 7-day calendar list** with `—` for empty days (published iCloud ICS), and an optional **local list** block (Studio id `shopping`, disabled by default; edited via MCP).
+Dashboard: weather cards (today / tomorrow) in °C, icon-only device battery + Sunday waste, a **full 7-day calendar list** with `—` for empty days (published iCloud ICS), and an optional **list** block (Studio id `shopping`, disabled by default; edited via MCP — SQLite by default, or Home Assistant Todo when `HA_URL` + `HA_TOKEN` are set).
 
 ## Polling URL (TRMNL)
 
@@ -59,7 +59,7 @@ Public poll is tokenized at `https://crearec.app/trmnl/<uuid>` (TRMNL Polling). 
 - **Battery** and **trash** are fixed `1×1` icon cells; SVGs stretch to nearly fill the cell (tiny padding), centered.
 - **Battery** always shows the 4-segment icon (`trmnl.device.percent_charged`). **Trash** shows the red icon only when `waste.active`; otherwise an empty outlined cell.
 - Calendar has **no header**; **Today** uses `text--red`; day labels are date-first (e.g. `9/12 · Today`, `9/15 · Mon`); tight **2-column** grid (`max-content` + `1fr`), both columns left-aligned; events column fills remaining width.
-- **Shopping** (layout block id stays `shopping`) is a generic local list persisted in SQLite (`LIST_DB_PATH`). The on-screen title is `blocks[].label` in Studio layout (default **`ToDo list`**, editable in Studio). Studio preview and e-ink Full both show a plain bullet list. Edit items via MCP tools on `/mcp` (`list_read`, `list_add`, `list_delete`, `list_update`). Poll reads SQLite live (no cache) so the next TRMNL refresh picks up MCP changes; `shopping.label` comes from the saved layout.
+- **Shopping** (layout block id stays `shopping`) is a generic list. Default backend is SQLite (`LIST_DB_PATH`). When **`HA_URL`** and **`HA_TOKEN`** are set, the same MCP tools and TRMNL shopping block use Home Assistant’s Todo entity (`HA_TODO_ENTITY`, default `todo.shopping_list`) so the fridge display, MCP, HA app, and Assist share one list. The on-screen title is `blocks[].label` in Studio layout (default **`ToDo list`**, editable in Studio). Studio preview and e-ink Full both show a plain bullet list. Edit items via MCP tools on `/mcp` (`list_read`, `list_add`, `list_delete`, `list_update`). Poll reads the active backend live (no cache) so the next TRMNL refresh picks up MCP/HA changes; `shopping.label` comes from the saved layout.
 - Legacy `status` block (and v1 `{ id, width: "half"|"full" }`) is accepted on read and migrated to `battery` + `trash` at 1×1. Missing block ids (e.g. new `shopping`) are filled from defaults.
 - **localStorage** (`trmnl-studio-layout-v2`) — instant client-side persistence while editing (v1 key is migrated on load).
 - **Server sync** — browser localStorage alone is not readable by agents; sync so Senior Pomidor (or any agent) can `GET` the layout or `/studio/liquid`.
@@ -116,13 +116,16 @@ Copy `.env.example` → `.env` (gitignored). On the Debian host, create `/home/c
 | `WEATHER_LAT` | `30.4394` | Open-Meteo latitude (Pflugerville TX area) |
 | `WEATHER_LON` | `-97.6200` | Open-Meteo longitude |
 | `WEATHER_TZ` | `America/Chicago` | Timezone for weather + calendar window + waste |
-| `LIST_DB_PATH` | `/data/list.db` | SQLite file for the local list (compose: `/app/data/list.db` on the `./data` volume) |
+| `LIST_DB_PATH` | `/data/list.db` | SQLite file for the local list when HA is not configured (compose: `/app/data/list.db` on the `./data` volume) |
+| `HA_URL` | _(empty)_ | Home Assistant base URL (e.g. `http://homeassistant.local:8123`). With `HA_TOKEN`, enables the HA Todo list backend. |
+| `HA_TOKEN` | _(empty)_ | Long-lived HA access token (`Authorization: Bearer …`). Never commit a real value. |
+| `HA_TODO_ENTITY` | `todo.shopping_list` | Todo entity id used when the HA backend is active |
 | `MCP_TOKEN` | _(empty)_ | If set, `/mcp` requires `Authorization: Bearer <token>`. Never commit a real value. |
 | `PORT` | `8799` | Listen port |
 | `HOST` | `0.0.0.0` | Listen host |
 | `STUDIO_LAYOUT_PATH` | `./data/studio-layout.json` | Server-side Studio layout JSON (compose: `/app/data/studio-layout.json`) |
 
-ICS is cached in memory ~10 minutes; weather ~20 minutes. The list is read from SQLite on every poll (no cache).
+ICS is cached in memory ~10 minutes; weather ~20 minutes. The list is read from the active backend (HA Todo or SQLite) on every poll (no cache).
 
 ### MCP list tools (`/mcp`)
 
@@ -144,7 +147,7 @@ Root fields (see [`examples/sample-payload.json`](examples/sample-payload.json))
 - `waste` — `{ active, kind: "trash"|"trash_recycle"|null, label, is_sunday }` (`active` only on Sundays)
 - `events[]` — flat list for the next 7 days
 - `days[]` — group-friendly `{ key, label, is_today, is_tomorrow, events[] }`
-- `shopping` — `{ label, items: [{ id, content, order }], configured: true, error }` — `items` from SQLite (always configured; empty when the list is empty); `label` from Studio layout `shopping.label` (default `ToDo list`)
+- `shopping` — `{ label, items: [{ id, content, order }], configured: true, error }` — `items` from HA Todo or SQLite (always configured; empty when the list is empty); `label` from Studio layout `shopping.label` (default `ToDo list`)
 
 **Battery is not a server field.** In Liquid, show a small badge only when TRMNL injects `trmnl.device.percent_charged` (see Markup Editor → Your Variables). Studio’s `/studio/poll` adds a **preview-only** `trmnl` object for parity; do not copy that into production poll responses.
 

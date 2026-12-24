@@ -11,6 +11,9 @@ const tmpDb = path.join(
 
 beforeAll(() => {
   process.env.LIST_DB_PATH = tmpDb;
+  delete process.env.HA_URL;
+  delete process.env.HA_TOKEN;
+  delete process.env.HA_TODO_ENTITY;
 });
 
 afterAll(() => {

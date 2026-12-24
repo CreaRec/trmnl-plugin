@@ -58,7 +58,7 @@ export function createListMcpServer(dbPath?: string): McpServer {
       inputSchema: {},
     },
     async () => {
-      const items = listRead(dbPath).map(publicItem);
+      const items = (await listRead(dbPath)).map(publicItem);
       return jsonText({ items });
     },
   );
@@ -92,11 +92,13 @@ export function createListMcpServer(dbPath?: string): McpServer {
         if (contents.length === 0) {
           return errorResult("content_required");
         }
-        const created = listAddMany({
-          contents,
-          position: args.position,
-          dbPath,
-        }).map(publicItem);
+        const created = (
+          await listAddMany({
+            contents,
+            position: args.position,
+            dbPath,
+          })
+        ).map(publicItem);
         return jsonText(
           created.length === 1 ? { item: created[0] } : { items: created },
         );
@@ -132,7 +134,7 @@ export function createListMcpServer(dbPath?: string): McpServer {
       if (ids.length === 0) {
         return errorResult("id_required");
       }
-      const result = listDelete(ids, dbPath);
+      const result = await listDelete(ids, dbPath);
       return jsonText(result);
     },
   );
@@ -158,7 +160,7 @@ export function createListMcpServer(dbPath?: string): McpServer {
     },
     async (args) => {
       try {
-        const item = listUpdate({
+        const item = await listUpdate({
           id: args.id,
           content: args.content,
           order: args.order,

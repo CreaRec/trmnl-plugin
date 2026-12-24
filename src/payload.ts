@@ -75,8 +75,8 @@ export async function buildPollPayload(
       ),
     );
 
-  // List is read from SQLite on every poll (no cache) so MCP edits show next refresh.
-  const shopping = buildShoppingPayload({
+  // List is read from the active backend on every poll (no cache) so MCP/HA edits show next refresh.
+  const shopping = await buildShoppingPayload({
     dbPath: config.listDbPath,
     label: shoppingLabel,
   });

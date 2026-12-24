@@ -17,11 +17,17 @@ beforeEach(() => {
   );
   process.env.LIST_DB_PATH = dbPath;
   delete process.env.MCP_TOKEN;
+  delete process.env.HA_URL;
+  delete process.env.HA_TOKEN;
+  delete process.env.HA_TODO_ENTITY;
 });
 
 afterEach(async () => {
   delete process.env.LIST_DB_PATH;
   delete process.env.MCP_TOKEN;
+  delete process.env.HA_URL;
+  delete process.env.HA_TOKEN;
+  delete process.env.HA_TODO_ENTITY;
   closeListStore();
   try {
     fs.unlinkSync(dbPath);
@@ -168,7 +174,10 @@ describe("MCP /mcp list tools", () => {
     };
     expect(added.items.map((i) => i.content)).toEqual(["Milk", "Eggs"]);
 
-    expect(listRead(dbPath).map((i) => i.content)).toEqual(["Milk", "Eggs"]);
+    expect((await listRead(dbPath)).map((i) => i.content)).toEqual([
+      "Milk",
+      "Eggs",
+    ]);
 
     const eggId = added.items[1]!.id;
     const updRes = await mcpCall(base, {
@@ -208,12 +217,12 @@ describe("MCP /mcp list tools", () => {
         arguments: { ids: [eggId] },
       },
     });
-    expect(listRead(dbPath).map((i) => i.content)).toEqual(["Milk"]);
+    expect((await listRead(dbPath)).map((i) => i.content)).toEqual(["Milk"]);
   });
 
   it("poll shopping block reflects MCP writes immediately", async () => {
     process.env.TRMNL_POLL_TOKEN = "11111111-2222-4333-8444-555555555555";
-    listAdd({ content: "From store", dbPath });
+    await listAdd({ content: "From store", dbPath });
     const base = await listen();
     const res = await fetch(
       `${base}/poll/11111111-2222-4333-8444-555555555555`,

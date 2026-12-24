@@ -1,6 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
+import {
+  haListAdd,
+  haListAddMany,
+  haListDelete,
+  haListRead,
+  haListUpdate,
+  resolveHaTodoConfig,
+} from "./ha-todo.js";
 import { DEFAULT_SHOPPING_LABEL } from "./studio-layout.js";
 
 export type ListItem = {
@@ -103,7 +111,7 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
-export function listRead(dbPath?: string): ListItem[] {
+function sqliteListRead(dbPath?: string): ListItem[] {
   const db = openListStore(dbPath);
   const rows = db
     .prepare(
@@ -135,14 +143,14 @@ export type ListAddOptions = {
   dbPath?: string;
 };
 
-export function listAdd(options: ListAddOptions): ListItem {
+function sqliteListAdd(options: ListAddOptions): ListItem {
   const content = options.content.trim();
   if (!content) {
     throw new Error("content_required");
   }
 
   const db = openListStore(options.dbPath);
-  const items = listRead(options.dbPath);
+  const items = sqliteListRead(options.dbPath);
   const ts = nowIso();
 
   let order: number;
@@ -192,12 +200,11 @@ export type ListAddManyOptions = {
   dbPath?: string;
 };
 
-/** Add one or more items; returns created items in insert order. */
-export function listAddMany(options: ListAddManyOptions): ListItem[] {
+function sqliteListAddMany(options: ListAddManyOptions): ListItem[] {
   const created: ListItem[] = [];
   let position = options.position;
   for (const content of options.contents) {
-    const item = listAdd({
+    const item = sqliteListAdd({
       content,
       position,
       dbPath: options.dbPath,
@@ -210,7 +217,7 @@ export function listAddMany(options: ListAddManyOptions): ListItem[] {
   return created;
 }
 
-export function listDelete(
+function sqliteListDelete(
   ids: string | string[],
   dbPath?: string,
 ): { deleted: string[]; missing: string[] } {
@@ -241,7 +248,7 @@ export type ListUpdateOptions = {
   dbPath?: string;
 };
 
-export function listUpdate(options: ListUpdateOptions): ListItem {
+function sqliteListUpdate(options: ListUpdateOptions): ListItem {
   const id = String(options.id).trim();
   if (!/^\d+$/.test(id)) {
     throw new Error("invalid_id");
@@ -297,20 +304,70 @@ export function listUpdate(options: ListUpdateOptions): ListItem {
   };
 }
 
-/** Build the TRMNL shopping block from SQLite (no cache; always configured). */
-export function buildShoppingPayload(
+/**
+ * Read all list items. Uses Home Assistant when HA_URL + HA_TOKEN are set;
+ * otherwise SQLite (`LIST_DB_PATH` / `dbPath`).
+ */
+export async function listRead(dbPath?: string): Promise<ListItem[]> {
+  const ha = resolveHaTodoConfig();
+  if (ha) return haListRead(ha);
+  return sqliteListRead(dbPath);
+}
+
+export async function listAdd(options: ListAddOptions): Promise<ListItem> {
+  const ha = resolveHaTodoConfig();
+  if (ha) return haListAdd(ha, options.content);
+  return sqliteListAdd(options);
+}
+
+/** Add one or more items; returns created items in insert order. */
+export async function listAddMany(
+  options: ListAddManyOptions,
+): Promise<ListItem[]> {
+  const ha = resolveHaTodoConfig();
+  if (ha) return haListAddMany(ha, options.contents);
+  return sqliteListAddMany(options);
+}
+
+export async function listDelete(
+  ids: string | string[],
+  dbPath?: string,
+): Promise<{ deleted: string[]; missing: string[] }> {
+  const ha = resolveHaTodoConfig();
+  if (ha) return haListDelete(ha, ids);
+  return sqliteListDelete(ids, dbPath);
+}
+
+export async function listUpdate(
+  options: ListUpdateOptions,
+): Promise<ListItem> {
+  const ha = resolveHaTodoConfig();
+  if (ha) {
+    return haListUpdate(ha, {
+      id: options.id,
+      content: options.content,
+      order: options.order,
+    });
+  }
+  return sqliteListUpdate(options);
+}
+
+/** Build the TRMNL shopping block from the active list backend (no cache). */
+export async function buildShoppingPayload(
   options: { dbPath?: string; label?: string } = {},
-): ShoppingPayload {
+): Promise<ShoppingPayload> {
   const label =
     typeof options.label === "string" && options.label.trim()
       ? options.label.trim()
       : DEFAULT_SHOPPING_LABEL;
   try {
-    const items = listRead(options.dbPath).map(({ id, content, order }) => ({
-      id,
-      content,
-      order,
-    }));
+    const items = (await listRead(options.dbPath)).map(
+      ({ id, content, order }) => ({
+        id,
+        content,
+        order,
+      }),
+    );
     return {
       label,
       items,
